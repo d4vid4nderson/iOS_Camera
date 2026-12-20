@@ -1830,6 +1830,12 @@ const COLOR_FIELDS = [
 const V3_FIELDS = [['strength', 0, 1]];
 // Version 4 adds colour unity (a frame's colours gathered toward one hue).
 const V4_FIELDS = [['unify', 0, 1], ['unifyHue', 0, 1]];
+// Version 5 adds a fitted look (ColorLook in RetroCam/ColorGrade.swift).
+const V5_FIELDS = [
+  ['tone0', 0, 1], ['tone1', 0, 1], ['tone2', 0, 1], ['tone3', 0, 1], ['tone4', 0, 1], ['tone5', 0, 1], ['tone6', 0, 1],
+  ['shadowChroma', 0, 2], ['midChroma', 0, 2], ['lightChroma', 0, 2], ['greenShift', -45, 45], ['warmShift', -45, 45],
+  ['shadowA', -0.03, 0.03], ['shadowB', -0.03, 0.03], ['lightA', -0.03, 0.03], ['lightB', -0.03, 0.03],
+];
 export const TONES = ['neutral', 'warm', 'cool', 'selenium', 'split', 'gold', 'platinum', 'cyanotype', 'tintype'];
 const TONE_NAMES = {
   warm: 'Sepia', cool: 'Cool', selenium: 'Selenium', split: 'Split', gold: 'Gold',
@@ -1861,13 +1867,14 @@ export function decodeFilm(code) {
   } catch {
     return null;
   }
-  if (![1, 2, 3, 4].includes(bytes[0])) return null;
+  if (![1, 2, 3, 4, 5].includes(bytes[0])) return null;
   const isColor = bytes[0] !== 1;
   const packed = FIELDS.concat(
-    isColor ? COLOR_FIELDS : [], bytes[0] >= 3 ? V3_FIELDS : [], bytes[0] >= 4 ? V4_FIELDS : []);
+    isColor ? COLOR_FIELDS : [], bytes[0] >= 3 ? V3_FIELDS : [], bytes[0] >= 4 ? V4_FIELDS : [],
+    bytes[0] >= 5 ? V5_FIELDS : []);
   const fixed = 1 + packed.length + 2 + 2;
   if (bytes.length < fixed) return null;
-  const film = { color: isColor, strength: 1, unify: 0 };
+  const film = { color: isColor, strength: 1, unify: 0, look: bytes[0] >= 5 };
   packed.forEach(([name, lo, hi], i) => { film[name] = lo + (bytes[1 + i] / 255) * (hi - lo); });
   let at = 1 + packed.length;
   if (bytes[at] >= TONES.length || bytes[at + 1] >= EFFECTS.length) return null;
@@ -1922,8 +1929,9 @@ function colorScale(film, steps) {
   const gains = [1 + 0.07 * film.warmth + 0.03 * film.tint, 1 + 0.01 * film.warmth - 0.05 * film.tint, 1 - 0.08 * film.warmth + 0.03 * film.tint];
   const bends = [[film.redShadows, film.redHighlights], [film.greenShadows, film.greenHighlights], [film.blueShadows, film.blueHighlights]];
   return Array.from({ length: steps }, (_, i) => {
-    const x = film.blackLift + (i / (steps - 1)) * (film.whitePoint - film.blackLift);
-    let c = gains.map((k) => clamp(x * k));
+    const x0 = film.blackLift + (i / (steps - 1)) * (film.whitePoint - film.blackLift);
+    const x = film.look ? lookGrey(film, x0) : [x0, x0, x0];
+    let c = gains.map((k, j) => clamp(x[j] * k));
     c = c.map((v, j) => clamp(v + 0.08 * (bends[j][0] * 6.75 * v * (1 - v) ** 2 + bends[j][1] * 6.75 * v * v * (1 - v))));
     let y = luma(...c);
     c = c.map((v) => clamp(y + film.saturation * (v - y)));
@@ -1934,6 +1942,37 @@ function colorScale(film, steps) {
     const g = i / (steps - 1);
     c = c.map((v) => g + film.strength * (v - g));
     return `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
+  });
+}
+
+/// A grey (gamma-encoded) through a fitted look: its lightness curve and its shadow and
+/// light tints, in OKLab (greys have no colour for the rest of the look to change).
+function lookGrey(film, v) {
+  const lin = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const xs = [0, 0.165, 0.36, 0.525, 0.695, 0.87, 1];
+  const ys = [0, 1, 2, 3, 4, 5, 6].map((i) => film[`tone${i}`]);
+  // Monotone cubic through the points (ColorLook.curve).
+  const n = xs.length, sl = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) sl.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  m[0] = sl[0]; m[n - 1] = sl[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = sl[i - 1] * sl[i] <= 0 ? 0 : 2 / (1 / sl[i - 1] + 1 / sl[i]);
+  const L0 = Math.cbrt(lin);   // OKLab lightness of a grey
+  let k = 0;
+  while (k < n - 2 && L0 >= xs[k + 1]) k++;
+  const dx = xs[k + 1] - xs[k], t = (L0 - xs[k]) / dx;
+  const L = (2 * t ** 3 - 3 * t ** 2 + 1) * ys[k] + (t ** 3 - 2 * t ** 2 + t) * dx * m[k]
+    + (-2 * t ** 3 + 3 * t ** 2) * ys[k + 1] + (t ** 3 - t ** 2) * dx * m[k + 1];
+  const sw = Math.min(Math.max(1 - L / 0.4, 0), 1) ** 2, hw = Math.min(Math.max((L - 0.5) / 0.45, 0), 1) ** 2;
+  const a = sw * film.shadowA + hw * film.lightA, b = sw * film.shadowB + hw * film.lightB;
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  const rgb = [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * mm + 1.7076147010 * s];
+  return rgb.map((c) => {
+    const x = Math.min(Math.max(c, 0), 1);
+    return x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055;
   });
 }
 

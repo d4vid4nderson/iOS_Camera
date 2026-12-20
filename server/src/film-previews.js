@@ -416,5 +416,133 @@ export const FILM_PREVIEWS = [
    "#e0d7c5",
    "#fff9e2"
   ]
+ },
+ {
+  "id": "street400",
+  "name": "STREET 400",
+  "blurb": "Warm light, gently muted",
+  "iso": 400,
+  "color": true,
+  "tones": [
+   "#010000",
+   "#21201f",
+   "#404040",
+   "#666666",
+   "#969594",
+   "#c7c4bf",
+   "#f4eee4"
+  ]
+ },
+ {
+  "id": "summer200",
+  "name": "SUMMER 200",
+  "blurb": "Bright and airy, rich blues",
+  "iso": 200,
+  "color": true,
+  "tones": [
+   "#010203",
+   "#3f3f40",
+   "#797979",
+   "#a4a4a5",
+   "#c3c4c5",
+   "#dfe0e2",
+   "#f9fafd"
+  ]
+ },
+ {
+  "id": "lake800",
+  "name": "LAKE 800",
+  "blurb": "Dusky and quiet, little color",
+  "iso": 800,
+  "color": true,
+  "tones": [
+   "#010100",
+   "#222222",
+   "#3d3d3d",
+   "#575757",
+   "#737373",
+   "#989999",
+   "#dadddc"
+  ]
+ },
+ {
+  "id": "moss200",
+  "name": "MOSS 200",
+  "blurb": "Moody greens, soft blacks",
+  "iso": 200,
+  "color": true,
+  "tones": [
+   "#000000",
+   "#1b1b1b",
+   "#323232",
+   "#484848",
+   "#6c6c6c",
+   "#bbc2bd",
+   "#e2f1e7"
+  ]
+ },
+ {
+  "id": "fern160",
+  "name": "FERN 160",
+  "blurb": "Dark woods, color in the light",
+  "iso": 160,
+  "color": true,
+  "tones": [
+   "#010101",
+   "#212121",
+   "#373737",
+   "#4d4d4d",
+   "#6f6f6f",
+   "#aeada9",
+   "#e8e5da"
+  ]
+ },
+ {
+  "id": "grove400",
+  "name": "GROVE 400",
+  "blurb": "Light through the trees",
+  "iso": 400,
+  "color": true,
+  "tones": [
+   "#010101",
+   "#222222",
+   "#3c3c3c",
+   "#5a5a5a",
+   "#878787",
+   "#d5d5d1",
+   "#f7f6f0"
+  ]
+ },
+ {
+  "id": "fog400",
+  "name": "FOG 400",
+  "blurb": "Almost no color, soft grey",
+  "iso": 400,
+  "color": true,
+  "tones": [
+   "#000000",
+   "#1b1b1b",
+   "#333333",
+   "#494949",
+   "#656565",
+   "#979797",
+   "#dcdbdd"
+  ]
+ },
+ {
+  "id": "frost100",
+  "name": "FROST 100",
+  "blurb": "Cold and bright, color drained",
+  "iso": 100,
+  "color": true,
+  "tones": [
+   "#000000",
+   "#1e1e1e",
+   "#414141",
+   "#6c6c6c",
+   "#a2a3a3",
+   "#dde3e3",
+   "#f5fdfd"
+  ]
  }
 ];

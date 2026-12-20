@@ -88,6 +88,9 @@ struct FilmStock: Identifiable, Hashable, Codable {
     var blueHighlights: CGFloat = 0
     /// Red-orange glow around bright lights, from light bouncing back through the film.
     var halation: CGFloat = 0
+    /// A look fitted to reference photos, in OKLab (see `ColorLook`). Identity for the
+    /// films that don't have one.
+    var look = ColorLook()
 
     /// This film's colour grade.
     var grade: ColorGrade {
@@ -97,7 +100,8 @@ struct FilmStock: Identifiable, Hashable, Codable {
                    aqua: Double(aqua), unify: Double(unify), unifyHue: Double(unifyHue),
                    redShadows: Double(redShadows), redHighlights: Double(redHighlights),
                    greenShadows: Double(greenShadows), greenHighlights: Double(greenHighlights),
-                   blueShadows: Double(blueShadows), blueHighlights: Double(blueHighlights))
+                   blueShadows: Double(blueShadows), blueHighlights: Double(blueHighlights),
+                   look: look)
     }
 
     /// True for films the user saved (they can be renamed and deleted).
@@ -271,6 +275,7 @@ extension FilmStock {
         case effect, effectAmount, effectX, effectY
         case color, strength, saturation, warmth, tint, shadowHue, shadowAmount, highlightHue, highlightAmount, aqua, unify, unifyHue
         case redShadows, redHighlights, greenShadows, greenHighlights, blueShadows, blueHighlights, halation
+        case look
     }
 
     init(from decoder: Decoder) throws {
@@ -317,6 +322,7 @@ extension FilmStock {
         greenShadows = value(.greenShadows, 0); greenHighlights = value(.greenHighlights, 0)
         blueShadows = value(.blueShadows, 0); blueHighlights = value(.blueHighlights, 0)
         halation = value(.halation, 0)
+        look = value(.look, ColorLook())
     }
 
     func encode(to encoder: Encoder) throws {
@@ -346,6 +352,7 @@ extension FilmStock {
             try c.encode(greenShadows, forKey: .greenShadows); try c.encode(greenHighlights, forKey: .greenHighlights)
             try c.encode(blueShadows, forKey: .blueShadows); try c.encode(blueHighlights, forKey: .blueHighlights)
             try c.encode(halation, forKey: .halation)
+            if !look.isIdentity { try c.encode(look, forKey: .look) }
         }
     }
 }
@@ -680,6 +687,136 @@ extension FilmStock {
         redHighlights: 0.15, blueHighlights: -0.3,
         halation: 0.3)
 
+    // Films fitted to reference photos: each one's tone (only about half its reference's
+    // darkening: a dark forest was dark because it was a forest), its colour strength in
+    // the shadows, the mid-tones and the light, where its greens and warm colours sit, and
+    // the tints of its shadows and its light. The contrast curve is left flat (the look has
+    // its own) and STRENGTH is full.
+
+    /// A night by the water: dusky, soft blacks, very little colour, a little warm in the
+    /// browns.
+    static let lake800 = FilmStock(
+        id: "lake800", name: "LAKE 800", iso: 800,
+        blurb: "Dusky and quiet, little color",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.057, tone1: 0.1692, tone2: 0.3009, tone3: 0.4092,
+                        tone4: 0.522, tone5: 0.6803, tone6: 0.8955,
+                        shadowChroma: 0.4005, midChroma: 0.3523, lightChroma: 0.4605,
+                        greenShift: -1.45, warmShift: 5.94,
+                        shadowA: -0.0009, shadowB: 0.0048, lightA: -0.0051, lightB: 0.0002))
+
+    /// Low sun on stone: warm shadows and warm light, colour gently held back.
+    static let street400 = FilmStock(
+        id: "street400", name: "STREET 400", iso: 400,
+        blurb: "Warm light, gently muted",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.08, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        halation: 0.1,
+        look: ColorLook(tone0: 0.0424, tone1: 0.145, tone2: 0.3034, tone3: 0.4367,
+                        tone4: 0.6214, tone5: 0.8197, tone6: 0.9513,
+                        shadowChroma: 0.7805, midChroma: 0.8099, lightChroma: 0.9262,
+                        greenShift: 9.11, warmShift: 0.41,
+                        shadowA: 0.0066, shadowB: 0.0148, lightA: 0.0023, lightB: 0.0154))
+
+    /// A bright colour negative: airy, lifted blacks, rich blues and colour, visible grain.
+    static let summer200 = FilmStock(
+        id: "summer200", name: "SUMMER 200", iso: 200,
+        blurb: "Bright and airy, rich blues",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.133, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        halation: 0.1,
+        look: ColorLook(tone0: 0.081, tone1: 0.2093, tone2: 0.4699, tone3: 0.6565,
+                        tone4: 0.7904, tone5: 0.9058, tone6: 0.9857,
+                        shadowChroma: 1.5, midChroma: 1.45, lightChroma: 0.9,
+                        greenShift: 12.88, warmShift: -5.21,
+                        shadowA: -0.0035, shadowB: -0.009, lightA: -0.0006, lightB: -0.0039))
+
+    /// A wet forest: low key, soft blacks, the shadows nearly colourless and the colour in
+    /// the light, greens turned to true green, a green cast in the sky.
+    static let moss200 = FilmStock(
+        id: "moss200", name: "MOSS 200", iso: 200,
+        blurb: "Moody greens, soft blacks",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.0465, tone1: 0.1517, tone2: 0.2643, tone3: 0.3623,
+                        tone4: 0.4689, tone5: 0.804, tone6: 0.945,
+                        shadowChroma: 0.2016, midChroma: 0.4362, lightChroma: 1.2564,
+                        greenShift: 45,
+                        shadowA: -0.0029, shadowB: -0.0011, lightA: -0.0199, lightB: 0.0086))
+
+    /// A forest in fog: almost no colour, soft grey, dark.
+    static let fog400 = FilmStock(
+        id: "fog400", name: "FOG 400", iso: 400,
+        blurb: "Almost no color, soft grey",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.0404, tone1: 0.1417, tone2: 0.2672, tone3: 0.366,
+                        tone4: 0.4673, tone5: 0.6745, tone6: 0.8932,
+                        shadowChroma: 0.0734, midChroma: 0.0848, lightChroma: 0.161,
+                        greenShift: 2.36, warmShift: 9.64,
+                        shadowA: 0.0001, shadowB: 0.0008, lightA: 0.0017, lightB: -0.0018))
+
+    /// Snow under trees: cold, bright, colour drained, a cool cast in the light.
+    static let frost100 = FilmStock(
+        id: "frost100", name: "FROST 100", iso: 100,
+        blurb: "Cold and bright, color drained",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.0444, tone1: 0.1482, tone2: 0.2924, tone3: 0.45,
+                        tone4: 0.6499, tone5: 0.9099, tone6: 0.9874,
+                        shadowChroma: 0.1073, midChroma: 0.3098, lightChroma: 0.5325,
+                        greenShift: 12.21,
+                        shadowA: -0.0008, shadowB: -0.0003, lightA: -0.007, lightB: -0.0031))
+
+    /// Deep woods: dark and soft, colour only where the light falls, greens fresh.
+    static let fern160 = FilmStock(
+        id: "fern160", name: "FERN 160", iso: 160,
+        blurb: "Dark woods, color in the light",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.0645, tone1: 0.1817, tone2: 0.2859, tone3: 0.379,
+                        tone4: 0.4915, tone5: 0.7448, tone6: 0.9213,
+                        shadowChroma: 0.2211, midChroma: 0.4025, lightChroma: 1.3453,
+                        greenShift: 18.24, warmShift: -4.66,
+                        shadowA: 0.0003, shadowB: 0.0038, lightA: -0.0024, lightB: 0.0178))
+
+    /// Sun through tall trees: like FERN 160 with more light and air in it.
+    static let grove400 = FilmStock(
+        id: "grove400", name: "GROVE 400", iso: 400,
+        blurb: "Light through the trees",
+        red: 0.33, green: 0.52, blue: 0.15,
+        contrast: 0, blackLift: 0, whitePoint: 1,
+        grain: 0.053, grainSize: 1.1,
+        vignette: 0.25,
+        color: true, strength: 1,
+        look: ColorLook(tone0: 0.0625, tone1: 0.1785, tone2: 0.2954, tone3: 0.4116,
+                        tone4: 0.5572, tone5: 0.8693, tone6: 0.9711,
+                        shadowChroma: 0.193, midChroma: 0.3499, lightChroma: 0.8507,
+                        greenShift: 17.23, warmShift: 2.65,
+                        shadowA: 0.0002, shadowB: 0.0021, lightA: -0.0014, lightB: 0.008))
+
     static let noir = FilmStock(
         id: "noir", name: "NOIR 400", iso: 400,
         blurb: "Low key: deep shadows, bright highlights",
@@ -709,12 +846,13 @@ extension FilmStock {
     }
 
     /// Built-in films, in picker order (the picker shows black & white and colour films on
-    /// separate shelves: seven black & white, nineteen colour).
+    /// separate shelves: seven black & white, twenty-seven colour).
     static let all: [FilmStock] = [
         .classic400, .pan50, .silver100, .push3200, .noir, .matte400, .expired,
         .warm400, .golden100, .earth200, .meadow400, .tide200, .dusk800, .north400,
         .standard200, .vivid100, .contemporary160, .chrome100, .classic250, .bleach400, .eternal400,
         .pure100, .cine500, .silver400, .teal200, .brass200,
+        .street400, .summer200, .lake800, .moss200, .fern160, .grove400, .fog400, .frost100,
     ]
 
     static func builtIn(id: String) -> FilmStock? { all.first { $0.id == id } }

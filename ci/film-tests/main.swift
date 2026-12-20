@@ -12,7 +12,7 @@ func near(_ a: CGFloat, _ b: CGFloat, _ tol: CGFloat = 1e-6) -> Bool { abs(a - b
 // Built-in films: unique ids, sane values inside the ADJUST panel's ranges.
 let ids = FilmStock.all.map(\.id)
 check(Set(ids).count == ids.count, "film ids are unique")
-check(FilmStock.all.count == 26, "26 built-in films, got \(FilmStock.all.count)")
+check(FilmStock.all.count == 34, "34 built-in films, got \(FilmStock.all.count)")
 check(FilmStock.all.filter { !$0.color }.count == 7, "7 black & white films")
 for f in FilmStock.all {
     check(!f.isCustom, "\(f.id) is not custom")
@@ -26,7 +26,43 @@ for f in FilmStock.all {
     check(near(f.red + f.green + f.blue, 1, 0.02), "\(f.id) channel weights sum to ~1")
 }
 
-// Toning: neutral (or amount 0) leaves grey alone; amount 1 hits ink, mid and paper.
+// Fitted looks (ColorLook): the default changes nothing; a look's curve goes through its
+// points and never overshoots; greys keep their (lack of) colour without tints; every
+// output is in range; the films that have one survive encode/decode.
+let identityLook = ColorLook()
+for v in stride(from: 0.0, through: 1.0, by: 0.1) {
+    let (r, g, b) = identityLook.map(v, v * 0.7, 1 - v)
+    check(abs(r - v) < 2e-3 && abs(g - v * 0.7) < 2e-3 && abs(b - (1 - v)) < 2e-3, "identity look leaves \(v) alone")
+}
+let looked = FilmStock.all.filter { !$0.look.isIdentity }
+check(looked.count == 8 && looked.allSatisfy(\.color), "eight colour films have a fitted look")
+for f in looked {
+    let look = f.look
+    let xs = ColorLook.toneX, ys = look.tones
+    for (x, y) in zip(xs, ys) { check(abs(ColorLook.curve(x, xs, ys) - y) < 1e-9, "\(f.id) curve hits its points") }
+    var last = -1.0
+    for i in 0...100 {
+        let y = ColorLook.curve(Double(i) / 100, xs, ys)
+        check(y >= last - 1e-12, "\(f.id) curve never turns back")
+        last = y
+    }
+    var grey = look; grey.shadowA = 0; grey.shadowB = 0; grey.lightA = 0; grey.lightB = 0
+    for v in stride(from: 0.0, through: 1.0, by: 0.125) {
+        let (r, g, b) = grey.map(v, v, v)
+        check(abs(r - g) < 2e-3 && abs(g - b) < 2e-3, "\(f.id) keeps grey \(v) grey")
+    }
+    for r in stride(from: 0.0, through: 1.0, by: 0.25) {
+        for g in stride(from: 0.0, through: 1.0, by: 0.25) {
+            for b in stride(from: 0.0, through: 1.0, by: 0.25) {
+                let o = look.map(r, g, b)
+                check([o.0, o.1, o.2].allSatisfy { $0 >= 0 && $0 <= 1 && $0.isFinite }, "\(f.id) output in range")
+            }
+        }
+    }
+}
+check(FilmStock.classic400.look.isIdentity && FilmStock.cine500.grade.look.isIdentity, "older films have no look")
+
+
 for t in Toning.allCases {
     let k0 = t.coefficients(amount: 0)
     check(near(k0.r.0, 0) && near(k0.r.1, 1) && near(k0.r.2, 0), "\(t) at amount 0 is identity")
@@ -147,6 +183,12 @@ let link = FilmCode.url(for: recipe)!
 check(["exposures", "https"].contains(link.scheme ?? "") && link.lastPathComponent.count <= 50, "film code is compact (\(link.lastPathComponent.count) chars)")
 let received = FilmCode.film(from: link)!
 check(received.isCustom && received.id != recipe.id && received.name == "MY LITH", "received film is a new custom film")
+let mossLink = FilmCode.url(for: .moss200)!
+let mossBack = FilmCode.film(from: mossLink)!
+let mossTones = zip(mossBack.look.tones, FilmStock.moss200.look.tones).allSatisfy { abs($0 - $1) < 0.003 }
+check(mossBack.color && mossTones && abs(mossBack.look.greenShift - 45) < 0.2
+      && abs(mossBack.look.lightA - FilmStock.moss200.look.lightA) < 0.0002, "a fitted look survives its share link")
+check(FilmCode.data(base64url: FilmCode.url(for: .cine500)!.lastPathComponent)?.first == 4, "films without a look keep version 4 links")
 check(received.effect == .swirl && received.tone == recipe.tone && received.iso == recipe.iso, "enums and ISO survive")
 // Packed to 1/255 of each range: well inside the dials' 0.01-0.1 steps.
 let pairs: [(CGFloat, CGFloat, String)] = [
@@ -280,7 +322,7 @@ check(abs(skin.0 - 0.9) < 1e-9 && abs(skin.1 - 0.6) < 1e-9, "aqua leaves warm co
 check(plain.cubeData(size: 5).count == 5 * 5 * 5 * 4 * MemoryLayout<Float>.size, "colour cube size")
 
 let colorFilms = FilmStock.all.filter(\.color)
-check(colorFilms.count == 19, "nineteen colour films")
+check(colorFilms.count == 27, "twenty-seven colour films")
 check(FilmStock.all.filter { !$0.color }.count == 7, "seven black & white films")
 for film in colorFilms {
     check(film.shareCaption.hasPrefix("Color"), "\(film.id) reads as colour")
@@ -298,7 +340,8 @@ for film in colorFilms {
     check(decoded == film, "\(film.id) saves and loads")
 }
 check(!FilmCode.film(from: FilmCode.url(for: .pan50)!)!.color, "black & white links stay black & white")
-for film in colorFilms { check(film.strength <= 0.75, "\(film.id) starts subtle (strength \(film.strength))") }
+// The graded films start subtle; the fitted ones are their look at full strength.
+for film in colorFilms where film.look.isIdentity { check(film.strength <= 0.75, "\(film.id) starts subtle (strength \(film.strength))") }
 var soft = FilmStock.tide200
 soft.strength = 0.3
 check(abs(FilmCode.film(from: FilmCode.url(for: soft)!)!.strength - 0.3) < 0.01, "a link keeps the film's strength")

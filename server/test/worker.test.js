@@ -508,8 +508,25 @@ test('colour film links decode like the app', async () => {
   const page = await (await call(env(), 'GET', `/f/${code}`)).text();
   assert.match(page, /TIDE 200/);
   assert.match(page, /Saturation/);
-  assert.equal(decodeFilm(Buffer.from([5, ...bytes.slice(1)]).toString('base64url')), null, 'unknown versions are refused');
+  assert.equal(decodeFilm(Buffer.from([6, ...bytes.slice(1)]).toString('base64url')), null, 'unknown versions are refused');
   assert.equal(decodeFilm(Buffer.from(bytes.slice(0, 30)).toString('base64url')), null, 'short colour codes are refused');
+});
+
+test('version 5 codes carry a fitted look (MOSS 200, as the app shares it)', async () => {
+  const code = 'BXGBYgCAAP8ONTUAAACAAICAgJ-AgJQAGgCAgICAgICAAP8AHAwnQ1x4zfEaOKD_gHN7K6QAAADITU9TUyAyMDA';
+  const film = decodeFilm(code);
+  assert.equal(film.name, 'MOSS 200');
+  assert.equal(film.look, true);
+  assert.ok(Math.abs(film.tone3 - 0.3623) < 0.003);
+  assert.ok(Math.abs(film.greenShift - 45) < 0.2);
+  assert.ok(Math.abs(film.lightA + 0.0199) < 0.0002);
+  const page = await (await call(env(), 'GET', `/f/${code}`)).text();
+  assert.match(page, /MOSS 200/);
+  // The tone strip runs from a soft black to a soft white, every step a real colour.
+  const strip = [...page.matchAll(/<i style="background:rgb\((\d+),(\d+),(\d+)\)">/g)].map((m) => m.slice(1, 4).map(Number));
+  assert.equal(strip.length, 9);
+  assert.ok(strip[0].every((v) => v < 40) && strip[8].every((v) => v > 200), 'near black to near white');
+  assert.ok(strip.every((c, i) => i === 0 || c[1] >= strip[i - 1][1]), 'the strip only gets lighter');
 });
 
 test('version 3 colour codes carry strength; version 2 opens at full strength', () => {
@@ -617,7 +634,7 @@ test('the home page script parses', async () => {
   assert.ok(scripts.length >= 1, 'has the film viewer script');
   for (const code of scripts) assert.doesNotThrow(() => new Function(code), 'script is valid JavaScript');
   assert.match(page, /data-film="tide200"/);
-  assert.equal((page.match(/data-film="/g) || []).length, 26, 'all 26 films are listed');
+  assert.equal((page.match(/data-film="/g) || []).length, 34, 'all 34 films are listed');
 });
 
 test('the terms carry the promises to photographers', async () => {
