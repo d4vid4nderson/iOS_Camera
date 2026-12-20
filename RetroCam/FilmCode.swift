@@ -16,10 +16,13 @@ enum FilmCode {
     /// 1: black & white films. 2: colour films (the same settings, then the colour ones).
     /// 3: colour films with STRENGTH (version 2 links open at full strength).
     /// 4: colour films with UNIFY.
+    /// 5: colour films with a fitted look (`ColorLook`). Films without one still get a
+    /// version 4 code, so builds from before version 5 keep opening them.
     private static let version: UInt8 = 1
     private static let colorV2: UInt8 = 2
     private static let colorV3: UInt8 = 3
     private static let colorVersion: UInt8 = 4
+    private static let lookVersion: UInt8 = 5
 
     /// Every packed setting and the range it's packed into, in code order.
     private static let fields: [(WritableKeyPath<FilmStock, CGFloat>, ClosedRange<CGFloat>)] = [
@@ -50,9 +53,20 @@ enum FilmCode {
         (\.unify, 0...1), (\.unifyHue, 0...1),
     ]
 
+    /// Added in version 5: the fitted look.
+    private static let v5Fields: [(WritableKeyPath<FilmStock, CGFloat>, ClosedRange<CGFloat>)] = [
+        (\.look.tone0, 0...1), (\.look.tone1, 0...1), (\.look.tone2, 0...1), (\.look.tone3, 0...1),
+        (\.look.tone4, 0...1), (\.look.tone5, 0...1), (\.look.tone6, 0...1),
+        (\.look.shadowChroma, 0...2), (\.look.midChroma, 0...2), (\.look.lightChroma, 0...2),
+        (\.look.greenShift, -45...45), (\.look.warmShift, -45...45),
+        (\.look.shadowA, -0.03...0.03), (\.look.shadowB, -0.03...0.03),
+        (\.look.lightA, -0.03...0.03), (\.look.lightB, -0.03...0.03),
+    ]
+
     static func url(for film: FilmStock) -> URL? {
-        var bytes: [UInt8] = [film.color ? colorVersion : version]
-        for (path, range) in fields + (film.color ? colorFields + v3Fields + v4Fields : []) {
+        let hasLook = film.color && !film.look.isIdentity
+        var bytes: [UInt8] = [hasLook ? lookVersion : film.color ? colorVersion : version]
+        for (path, range) in fields + (film.color ? colorFields + v3Fields + v4Fields : []) + (hasLook ? v5Fields : []) {
             let t = (film[keyPath: path] - range.lowerBound) / (range.upperBound - range.lowerBound)
             bytes.append(UInt8((min(max(t, 0), 1) * 255).rounded()))
         }
@@ -88,10 +102,11 @@ enum FilmCode {
     private static func unpack(_ code: String) -> FilmStock? {
         guard let data = data(base64url: code) else { return nil }
         let bytes = [UInt8](data)
-        guard let first = bytes.first, [version, colorV2, colorV3, colorVersion].contains(first) else { return nil }
+        guard let first = bytes.first, [version, colorV2, colorV3, colorVersion, lookVersion].contains(first) else { return nil }
         let isColor = first != version
         let extra: [(WritableKeyPath<FilmStock, CGFloat>, ClosedRange<CGFloat>)]
         switch first {
+        case lookVersion: extra = colorFields + v3Fields + v4Fields + v5Fields
         case colorVersion: extra = colorFields + v3Fields + v4Fields
         case colorV3: extra = colorFields + v3Fields
         case colorV2: extra = colorFields

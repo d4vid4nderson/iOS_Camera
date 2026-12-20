@@ -41,7 +41,11 @@ DEFAULTS = dict(tone='neutral', toneAmount=0.0, bloom=0.0, edgeSoftness=0.0, exp
                 color=False, strength=1.0, saturation=1.0, warmth=0.0, tint=0.0, shadowHue=0.58, shadowAmount=0.0,
                 highlightHue=0.1, highlightAmount=0.0, aqua=0.0, unify=0.0, unifyHue=0.11,
                 redShadows=0.0, redHighlights=0.0, greenShadows=0.0, greenHighlights=0.0,
-                blueShadows=0.0, blueHighlights=0.0, halation=0.0)
+                blueShadows=0.0, blueHighlights=0.0, halation=0.0,
+                # ColorLook (identity unless the film has one)
+                tone0=0.0, tone1=0.165, tone2=0.36, tone3=0.525, tone4=0.695, tone5=0.87, tone6=1.0,
+                shadowChroma=1.0, midChroma=1.0, lightChroma=1.0, greenShift=0.0, warmShift=0.0,
+                shadowA=0.0, shadowB=0.0, lightA=0.0, lightB=0.0)
 
 
 def read_films():
@@ -167,7 +171,77 @@ def tone_curve(x, film):
     return np.clip(h00 * ys[i] + h10 * dx[i] * m[i] + h01 * ys[i + 1] + h11 * dx[i] * m[i + 1], 0, 1)
 
 
+# --- The fitted look (ColorLook in ColorGrade.swift), in OKLab ------------------------
+
+TONE_X = [0, 0.165, 0.36, 0.525, 0.695, 0.87, 1]
+LOOK_KEYS = ['tone0', 'tone1', 'tone2', 'tone3', 'tone4', 'tone5', 'tone6', 'shadowChroma', 'midChroma',
+             'lightChroma', 'greenShift', 'warmShift', 'shadowA', 'shadowB', 'lightA', 'lightB']
+LOOK_IDENTITY = {k: DEFAULTS[k] for k in LOOK_KEYS}
+M1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+               [0.0883024619, 0.2817188376, 0.6299787005]])
+M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+               [0.0259040371, 0.7827717662, -0.8086757660]])
+M2I = np.array([[1, 0.3963377774, 0.2158037573], [1, -0.1055613458, -0.0638541728], [1, -0.0894841775, -1.2914855480]])
+M1I = np.array([[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965],
+                [-0.0041960863, -0.7034186147, 1.7076147010]])
+
+
+def oklab(lin):
+    return np.cbrt(lin @ M1.T) @ M2.T
+
+
+def oklab_to_linear(lab):
+    return ((lab @ M2I.T) ** 3) @ M1I.T
+
+
+def pchip(x, xs, ys):
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    dx = np.diff(xs); sl = np.diff(ys) / dx; n = len(xs)
+    m = np.zeros(n); m[0], m[-1] = sl[0], sl[-1]
+    for i in range(1, n - 1):
+        m[i] = 0 if sl[i - 1] * sl[i] <= 0 else 2 / (1 / sl[i - 1] + 1 / sl[i])
+    i = np.clip(np.searchsorted(xs, x, side='right') - 1, 0, n - 2)
+    t = (x - xs[i]) / dx[i]
+    h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
+    return h00 * ys[i] + h10 * dx[i] * m[i] + h01 * ys[i + 1] + h11 * dx[i] * m[i + 1]
+
+
+def look(x, f):
+    if all(f[k] == v for k, v in LOOK_IDENTITY.items()):
+        return x
+    lab = oklab(srgb_to_linear(np.clip(x, 0, 1)))
+    L, a, b = lab[..., 0], lab[..., 1], lab[..., 2]
+    C = np.hypot(a, b); h = np.degrees(np.arctan2(b, a)) % 360
+    L2 = pchip(np.clip(L, 0, 1), TONE_X, [f['tone%d' % i] for i in range(7)])
+    for centre, width, shift in ((105, 45, f['greenShift']), (70, 25, f['warmShift'])):
+        if shift:
+            d = (h - centre + 180) % 360 - 180
+            w = np.clip(1 - np.abs(d) / width, 0, 1); w = w * w * (3 - 2 * w)
+            h = h + shift * w * np.clip(C / 0.03, 0, 1)
+    gs, gm, gh = f['shadowChroma'], f['midChroma'], f['lightChroma']
+    C = C * np.where(L2 < 0.45, gs + (gm - gs) * np.clip(L2 / 0.45, 0, 1) ** 1.5,
+                     gm + (gh - gm) * np.clip((L2 - 0.45) / 0.4, 0, 1))
+    hr = np.radians(h)
+    sw = np.clip(1 - L2 / 0.4, 0, 1) ** 2; hw = np.clip((L2 - 0.5) / 0.45, 0, 1) ** 2
+    a = C * np.cos(hr) + sw * f['shadowA'] + hw * f['lightA']
+    b = C * np.sin(hr) + sw * f['shadowB'] + hw * f['lightB']
+    C = np.hypot(a, b); hr = np.arctan2(b, a)
+
+    def ok(c):
+        rgb = oklab_to_linear(np.stack([L2, c * np.cos(hr), c * np.sin(hr)], -1))
+        return np.all((rgb >= -1e-4) & (rgb <= 1 + 1e-4), -1)
+    lo, hi = np.zeros_like(C), np.ones_like(C)
+    for _ in range(10):
+        mid = (lo + hi) / 2
+        good = ok(C * mid)
+        lo = np.where(good, mid, lo); hi = np.where(good, hi, mid)
+    C = np.where(ok(C), C, C * lo)
+    return linear_to_srgb(oklab_to_linear(np.stack([L2, C * np.cos(hr), C * np.sin(hr)], -1)))
+
+
 def grade(x, f):
+    x = look(x, f)
+
     def bend(v, lo, hi):
         return np.clip(v + 0.08 * (lo * 6.75 * v * (1 - v) ** 2 + hi * 6.75 * v * v * (1 - v)), 0, 1)
     x = np.stack([bend(x[..., 0], f['redShadows'], f['redHighlights']),

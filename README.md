@@ -13,7 +13,7 @@ Formerly RetroCam / Mono36; the Xcode project, scheme and bundle ID keep the old
 - A roll can be printed as a contact sheet: strips of six frames on dark film base, with sprocket holes and edge print.
 
 ### Films
-Twenty-six built-in films, seven black & white and nineteen color.
+Thirty-four built-in films, seven black & white and twenty-seven color.
 
 | Black & white | Character |
 |---|---|
@@ -46,6 +46,16 @@ Twenty-six built-in films, seven black & white and nineteen color.
 | SILVER 400 | Cool and steely, open shadows |
 | TEAL 200 | Cool blue-green, calm and cinematic |
 | BRASS 200 | A golden glow in the light |
+| STREET 400 | Warm light, gently muted |
+| SUMMER 200 | Bright and airy, rich blues |
+| LAKE 800 | Dusky and quiet, little color |
+| MOSS 200 | Moody greens, soft blacks |
+| FERN 160 | Dark woods, color in the light |
+| GROVE 400 | Light through the trees |
+| FOG 400 | Almost no color, soft grey |
+| FROST 100 | Cold and bright, color drained |
+
+The last eight are fitted to reference photos in OKLab, a color space where equal steps look equally different: each keeps greys grey and works on lightness, hue and color strength separately, with its color strength set separately for the shadows, the mid-tones and the light.
 
 Any film can be adjusted and saved as your own:
 - **Black & white:** a color filter (yellow, orange, red, green, blue, ortho, infrared), the tone curve, and print toning (sepia, cool, selenium, split, gold, platinum, cyanotype, tintype).
