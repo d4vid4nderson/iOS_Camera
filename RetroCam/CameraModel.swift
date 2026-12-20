@@ -55,6 +55,8 @@ final class CameraModel: NSObject, ObservableObject {
     private static let formatKey = "frameFormat"
     private static let orientationKey = "frameOrientation"
     private static let filmKey = "film.selected"
+    /// The last black & white and the last colour film loaded, for the one-tap swap.
+    private static func lastFilmKey(color: Bool) -> String { color ? "film.last.color" : "film.last.bw" }
     private static let tiltKey = "fx.tilt"
     private static let developKey = "develop.mode"
     private static func lensKey(_ position: AVCaptureDevice.Position) -> String {
@@ -73,7 +75,10 @@ final class CameraModel: NSObject, ObservableObject {
     }() {
         didSet {
             renderer.stock = developedStock
-            if stock.id != oldValue.id { UserDefaults.standard.set(stock.id, forKey: Self.filmKey) }
+            if stock.id != oldValue.id {
+                UserDefaults.standard.set(stock.id, forKey: Self.filmKey)
+                UserDefaults.standard.set(stock.id, forKey: Self.lastFilmKey(color: stock.color))
+            }
             if stock.effect != oldValue.effect { updateTiltSteering() }
         }
     }
@@ -557,6 +562,17 @@ final class CameraModel: NSObject, ObservableObject {
     func selectFilm(id: String) {
         guard let film = library.current(id: id) else { return }
         stock = film
+    }
+
+    /// Load the black & white film (or the colour film) used last, with its adjustments:
+    /// one tap between the two shelves. The first time, CLASSIC 400 or STANDARD 200.
+    func loadFilm(color: Bool) {
+        guard stock.color != color else { return }
+        let fallback = color ? FilmStock.standard200.id : FilmStock.classic400.id
+        let saved = UserDefaults.standard.string(forKey: Self.lastFilmKey(color: color))
+        let film = saved.flatMap { library.current(id: $0) }.flatMap { $0.color == color ? $0 : nil }
+            ?? library.current(id: fallback)
+        if let film { stock = film }
     }
 
     var isFilmEdited: Bool { library.isEdited(id: stock.id) }

@@ -272,8 +272,32 @@ struct ContentView: View {
 
             Spacer(minLength: 0)
 
-            // Same width as the counter, so the film stays centred. (Your profile is by the shutter.)
-            Color.clear.frame(width: 90, height: 44)
+            // One tap between black & white and colour: loads the film of the other kind used
+            // last. Same width as the counter, so the film stays centred. (Your profile is by
+            // the shutter.)
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { camera.loadFilm(color: !camera.stock.color) }
+            } label: {
+                HStack(spacing: 0) {
+                    ForEach([false, true], id: \.self) { color in
+                        let on = camera.stock.color == color
+                        Text(color ? "COL" : "B&W")
+                            .font(.mono(9, .bold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 22)
+                            .background(Capsule().fill(on ? accent : Color.clear))
+                            .foregroundStyle(on ? Color.black : Color.secondary)
+                    }
+                }
+                .padding(2)
+                .background(Capsule().fill(Color(white: 0.15)))
+                .frame(width: 90, height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sensoryFeedback(.selection, trigger: camera.stock.color)
+            .accessibilityLabel(camera.stock.color ? "Color film" : "Black and white film")
+            .accessibilityHint(camera.stock.color ? "Switch to your last black and white film" : "Switch to your last color film")
         }
         .frame(height: 44)
     }
@@ -719,7 +743,11 @@ struct ContentView: View {
             ForEach([false, true], id: \.self) { color in
                 let on = colorShelf == color
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { colorShelf = color }
+                    // Shows that shelf and loads the film of that kind used last.
+                    withAnimation(.snappy(duration: 0.2)) {
+                        colorShelf = color
+                        camera.loadFilm(color: color)
+                    }
                 } label: {
                     Text(color ? "COLOR" : "B&W")
                         .font(.mono(10, .bold))
